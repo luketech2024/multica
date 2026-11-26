@@ -104,25 +104,8 @@ func (h *Handler) UpdateOneSpecFlow(w http.ResponseWriter, r *http.Request) {
 	}
 	row, err := q.LockOneSpecFlow(r.Context(), db.LockOneSpecFlowParams{WorkspaceID: issue.WorkspaceID, IssueID: issue.ID})
 	action := chi.URLParam(r, "action")
-	if action == "start" && errors.Is(err, pgx.ErrNoRows) {
-		if actorType != "member" || (issue.CreatorType != "member" || issue.CreatorID != member.UserID) && (project.LeadType.String != "member" || project.LeadID != member.UserID) {
-			writeError(w, 403, "only the creator or project lead can start a workflow")
-			return
-		}
-		if input.ExpectedRevision != 0 || (issue.Status != "todo" && issue.Status != "backlog") {
-			writeError(w, 409, "start from an unstarted task")
-			return
-		}
-		row, err = service.InitializeOneSpecFlow(r.Context(), q, issue, input.Kind)
-		if err != nil {
-			writeError(w, 409, "enable OneSpec in the project and select a supported task kind")
-			return
-		}
-		if err = tx.Commit(r.Context()); err != nil {
-			writeError(w, 500, "failed to commit workflow")
-			return
-		}
-		h.GetOneSpecFlow(w, r)
+	if action == "start" {
+		writeError(w, http.StatusGone, "OneSpec role workflows are retired; assign tasks to an agent with the OneSpec skill")
 		return
 	}
 	if err != nil {
@@ -162,7 +145,7 @@ func (h *Handler) UpdateOneSpecFlow(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(active) == 0 {
-			setup, e := service.ResolveOneSpecTeam(r.Context(), q, issue.WorkspaceID, member.UserID, &project, true)
+			setup, e := service.ResolveOneSpecTeam(r.Context(), q, issue.WorkspaceID, member.UserID, &project)
 			if e != nil {
 				writeError(w, 500, "failed to prepare OneSpec team")
 				return

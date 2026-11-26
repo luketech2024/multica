@@ -369,6 +369,9 @@ func buildPromptBody(task Task, provider string) string {
 	if task.AutopilotRunID != "" {
 		return buildAutopilotPrompt(task)
 	}
+	if task.OperationReviewPrompt != "" {
+		return task.OperationReviewPrompt
+	}
 	if task.QuickCreatePrompt != "" {
 		return buildQuickCreatePrompt(task)
 	}

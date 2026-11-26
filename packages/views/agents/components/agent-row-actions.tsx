@@ -85,7 +85,7 @@ export function AgentRowActions({
   // Multica's built-in agents cannot be archived — the server refuses it, and
   // the workspace's entry point runs through one. Hide the action rather than
   // let it fail with a toast.
-  const isSystemAgent = !!agent.system_key;
+  const isSystemAgent = !!agent.system_key && !agent.system_key.startsWith("onespec:");
   const showArchive = canManage && !isArchived && !isSystemAgent;
   const showRestore = canManage && isArchived;
 

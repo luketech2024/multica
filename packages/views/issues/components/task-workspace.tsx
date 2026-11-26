@@ -28,7 +28,7 @@ import { userInputOptions } from "@multica/core/issues/user-input";
 import type { TaskUserInput } from "@multica/core/issues/user-input-schema";
 import { UserInputMessages, UserInputComposer } from "./user-input-conversation";
 import { toast } from "sonner";
-import { conversationRows, type ConversationMessage, type ConversationSource as Source } from "./workspace-conversation";
+import { conversationRows, requirementsConversationTime, type ConversationMessage, type ConversationSource as Source } from "./workspace-conversation";
 
 import { OneSpecFlowPanel, OneSpecRequirementsPanel } from "./onespec-flow-panel";
 import { DeliveryReview } from "./delivery-review";
@@ -131,7 +131,8 @@ function WorkspaceContent({ issue, sources, leadingAction, trailingActions, high
         || (!flow.data?.flow && !!configuration.data?.enabled && !issue.acceptance_criteria?.plan));
     const formal = !discussing && !flowAttention && !flow.data?.flow && ["requirements", "plan", "change", "review", "recovery", "accepted"].includes(progress.step);
     const confirmedAt = issue.acceptance_criteria?.gate.spec?.passed_at;
-    const anchorRequirements = !!confirmedAt && !issue.acceptance_criteria?.change && (handoff || (formal && ["requirements", "plan"].includes(progress.step)));
+    const anchorRequirements = ((discussing || handoff) && !!issue.acceptance_criteria?.items.length)
+        || (!!confirmedAt && !issue.acceptance_criteria?.change && formal && ["requirements", "plan"].includes(progress.step));
     const deliveryAt = Object.values(issue.acceptance_criteria?.delivery ?? {}).map((evidence) => evidence.recorded_at)
         .sort((left, right) => Date.parse(right) - Date.parse(left))[0];
     const anchorDelivery = formal && ["review", "accepted"].includes(progress.step) && !!deliveryAt;
@@ -141,10 +142,12 @@ function WorkspaceContent({ issue, sources, leadingAction, trailingActions, high
             const source = sources.find((item) => item.issue.id === input.issue_id);
             if (source) entries.push({ input, source: source.issue, id: input.id, time: input.created_at, runs: [], replies: [] });
         }
-        if (anchorRequirements && confirmedAt) {
+        if (anchorRequirements) {
             // Run timestamps are serialized to seconds. Confirmation precedes
             // the execution it enqueues within that same second.
-            const time = new Date(Math.floor(Date.parse(confirmedAt) / 1000) * 1000).toISOString();
+            const time = confirmedAt
+                ? new Date(Math.floor(Date.parse(confirmedAt) / 1000) * 1000).toISOString()
+                : requirementsConversationTime(issue, sources[0]?.timeline ?? []);
             entries.push({ requirements: true, source: issue, id: `requirements:${issue.acceptance_criteria!.version}`, time, runs: [], replies: [] });
         }
         if (anchorDelivery && deliveryAt) {
@@ -278,7 +281,7 @@ function WorkspaceContent({ issue, sources, leadingAction, trailingActions, high
           {!history && rows.length > rowsShown.length && <Button variant="ghost" size="sm" onClick={() => setHistory(true)}>{t(($) => $.task_workspace.history, { count: rows.length - rowsShown.length })}</Button>}
           {!rows.length && <p className="text-caption text-muted-foreground">{t(($) => emptyDiscussion ? $.discussion.invitation : $.task_workspace.empty)}</p>}
         </div>
-      <ConversationFooterContext.Provider value={actionMessage}>      <Virtuoso components={{ Footer: ConversationFooter }} ref={virtuoso} data={rowsShown} followOutput="smooth" increaseViewportBy={500} computeItemKey={(_, row) => `${row.source.id}:${row.id}`} itemContent={(_, row) => row.delivery ? <section data-testid="workspace-delivery" className="my-4 space-y-4 rounded-xl bg-muted/40 p-4"><fieldset disabled={!dataReady} className="space-y-4"><DeliveryEvidence issue={issue}/><DeliveryReview issue={issue}/></fieldset></section> : row.requirements ? <section data-testid="workspace-confirmed-requirements" className="my-4 rounded-xl bg-muted/40 p-4"><fieldset disabled={!dataReady}>{handoff ? requirementsSummary : <OneSpecRequirementsPanel issue={issue}/>}</fieldset></section> : row.input ? <UserInputMessages requests={[row.input]} selectedId={question?.id} onSelect={setQuestionId} onCorrect={(request, text) => { setTarget({ issueId: request.issue_id, explicit: true }); useCommentDraftStore.getState().appendToDraftContent(`new:${request.issue_id}`, text); }}/> : <WorkspaceMessage row={row} onReply={chooseReply} highlightCommentId={highlightCommentId} onDetails={() => openDetails(row.source.id)}/>}/></ConversationFooterContext.Provider>    </div>
+      <ConversationFooterContext.Provider value={actionMessage}>      <Virtuoso components={{ Footer: ConversationFooter }} ref={virtuoso} data={rowsShown} followOutput="smooth" increaseViewportBy={500} computeItemKey={(_, row) => `${row.source.id}:${row.id}`} itemContent={(_, row) => row.delivery ? <section data-testid="workspace-delivery" className="my-4 space-y-4 rounded-xl bg-muted/40 p-4"><fieldset disabled={!dataReady} className="space-y-4"><DeliveryEvidence issue={issue}/><DeliveryReview issue={issue}/></fieldset></section> : row.requirements ? <section data-testid={confirmedAt ? "workspace-confirmed-requirements" : "workspace-requirements-draft"} className="my-4 rounded-xl bg-muted/40 p-4"><fieldset disabled={!dataReady}>{discussing || handoff ? requirementsSummary : <OneSpecRequirementsPanel issue={issue}/>}</fieldset></section> : row.input ? <UserInputMessages requests={[row.input]} selectedId={question?.id} onSelect={setQuestionId} onCorrect={(request, text) => { setTarget({ issueId: request.issue_id, explicit: true }); useCommentDraftStore.getState().appendToDraftContent(`new:${request.issue_id}`, text); }}/> : <WorkspaceMessage row={row} onReply={chooseReply} highlightCommentId={highlightCommentId} onDetails={() => openDetails(row.source.id)}/>}/></ConversationFooterContext.Provider>    </div>
     <div ref={composerRef} className="mx-auto w-full max-w-[880px] shrink-0 px-6 pb-4 pt-2 max-md:px-3">
       {question ? <UserInputComposer key={question.id} wsId={wsId} request={question} pauseControl={canControlWorkspaceExecution(issue, member.role) ? { pending: questionPause.isPending || cancelQuestionRun.isPending, onPause: async () => {
         try { if (discussing) { for (const run of sources[0]?.runs ?? []) { if (["running", "queued", "dispatched", "waiting_local_directory"].includes(run.status)) await cancelQuestionRun.mutateAsync(run.id); } } else await questionPause.mutateAsync({ action: "pause" }); return true; }

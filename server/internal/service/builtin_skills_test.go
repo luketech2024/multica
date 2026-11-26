@@ -373,6 +373,7 @@ func TestPlatformSkillDescriptionNamesEveryDomain(t *testing.T) {
 		"references/projects.md":     "project",
 		"references/runtimes.md":     "runtime",
 		"references/skill-import.md": "skill import",
+		"references/jumpserver.md":   "jumpserver",
 	}
 
 	skill, ok := findSkill(t, PlatformSkillName)

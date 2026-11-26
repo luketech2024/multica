@@ -9,7 +9,7 @@ import { useTraceIssueLabels } from "../../common/task-transcript/use-trace-issu
 import { useActorName } from "@multica/core/workspace/hooks";
 import { useTaskMessages } from "@multica/core/chat/queries";
 import { useCancelIssueRun, useRetryIssueRun } from "@multica/core/issues/mutations";
-import { issueTimelineOptions } from "@multica/core/issues/queries";
+import { issueTasksOptions, issueTimelineOptions } from "@multica/core/issues/queries";
 import { commentSupplementReceipts } from "@multica/core/issues/run-steering";
 import { dispatchReasonCode } from "@multica/core/api";
 import type { AgentTask, TimelineEntry } from "@multica/core/types";
@@ -92,6 +92,10 @@ export function InlineCommentRun({ run, className, viewState, showIdentity = fal
   // Without a reply, how the run ended is the block's content, not metadata.
   const outcomeIsContent = showIdentity && ended;
   const active = isActiveCommentRun(task);
+  const { data: issueRuns } = useQuery({ ...issueTasksOptions(task.issue_id), enabled: false });
+  const waitingForCurrentRun = task.status === "queued" && issueRuns?.some((other) =>
+    other.id !== task.id && other.agent_id === task.agent_id
+    && ["running", "dispatched", "waiting_local_directory"].includes(other.status));
   const localViewState = useInlineCommentRunState();
   const state = viewState ?? localViewState;
   const { expanded, setExpanded, fullLogOpen, setFullLogOpen, openFullLog, logFromKeyboard } = state;
@@ -136,7 +140,7 @@ export function InlineCommentRun({ run, className, viewState, showIdentity = fal
     : current?.kind === "thinking" ? thinkingPreview(current.item.content, formatText) || t(($) => $.inline_run.thinking)
     : current?.kind === "error" ? t(($) => $.inline_run.error)
     : t(($) => $.inline_run.waiting_response);
-  const summary = task.status === "queued" ? t(($) => $.inline_run.queued)
+  const summary = task.status === "queued" ? t(($) => waitingForCurrentRun ? $.inline_run.waiting_current_run : $.inline_run.queued)
     : task.status === "dispatched" ? t(($) => $.inline_run.starting)
     : task.status === "waiting_local_directory" ? t(($) => $.inline_run.waiting_directory)
     : activitySummary;

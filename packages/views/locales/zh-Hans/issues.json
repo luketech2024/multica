@@ -106,6 +106,7 @@
     "template_retry": "重试"
   },
   "inline_run": {
+    "waiting_current_run": "排队中，等待当前执行结束",
     "label": "{{name}} 的运行",
     "stop": "停止",
     "stopping": "正在停止...",
@@ -2183,6 +2184,7 @@
     "pause_scope": "暂停本任务及其子任务的执行"
   },
   "conversation": {
+    "other": "其他",
     "more": "更多发送选项",
     "answer": "回答问题",
     "answered": "已回答",

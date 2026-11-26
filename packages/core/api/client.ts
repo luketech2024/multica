@@ -8,6 +8,7 @@ import { ProjectRolesSchema, type ProjectRoles } from "../workbench/schemas";
 import { RepositoryStackCatalogSchema, RepositoryProfileSchema, type RepositoryProfileInput } from "../workbench/schemas";
 import { BusinessTemplateAssetSchema, BusinessTemplatesSchema, ProjectTemplateResponseSchema, type BusinessTemplate } from "../workbench/schemas";
 import { ExternalTicketCountSchema } from "./schemas";
+import { JumpserverAssetsSchema, JumpserverAssetDetailSchema, JumpserverConnectionsSchema, JumpserverBindingSchema, JumpserverHistorySchema, JumpserverOperationsSchema, JumpserverOperationSchema, parseJumpserver, type JumpserverConnectionInput, type JumpserverBindingInput, type JumpserverRequest } from "../workbench/jumpserver-schemas";
 import { CredentialSchema, CredentialsSchema, DeployTargetSchema, DeployTargetsSchema, parseWorkbenchResponse, type CredentialInput, type DeployTargetInput } from "../workbench/schemas";
 import { SecurityCheckSchema, SecurityChecksSchema, SecurityScanSchema, type SecurityDecision, type SecurityScanInput } from "../workbench/security-schemas";
 import { AuditPageSchema, AuditExportSchema, type AuditScope } from "../workbench/audit-schemas";
@@ -4529,6 +4530,56 @@ export class ApiClient {
   async checkDeployTarget(projectId: string, id: string, revision: number) {
     const endpoint = `/api/projects/${projectId}/deploy-targets/${id}/check`;
     return parseWorkbenchResponse(await this.fetch(endpoint, { method: "POST", body: JSON.stringify({ expected_revision: revision }) }), DeployTargetSchema, endpoint);
+  }
+
+  async listJumpserverAssets(connectionId: string, search: string, offset: number) {
+    const query = new URLSearchParams({ search, offset: String(offset) });
+    const endpoint = `/api/jumpserver/connections/${encodeURIComponent(connectionId)}/assets?${query}`;
+    return parseJumpserver(await this.fetch(endpoint), JumpserverAssetsSchema, endpoint);
+  }
+
+  async getJumpserverAsset(connectionId: string, assetId: string) {
+    const endpoint = `/api/jumpserver/connections/${encodeURIComponent(connectionId)}/assets/${encodeURIComponent(assetId)}`;
+    return parseJumpserver(await this.fetch(endpoint), JumpserverAssetDetailSchema, endpoint);
+  }
+
+  async listJumpserverConnections() {
+    const endpoint = "/api/jumpserver/connections";
+    return parseJumpserver(await this.fetch(endpoint), JumpserverConnectionsSchema, endpoint);
+  }
+
+  async saveJumpserverConnection(data: JumpserverConnectionInput, id?: string) {
+    const endpoint = `/api/jumpserver/connections${id ? `/${encodeURIComponent(id)}` : ""}`;
+    return parseJumpserver(await this.fetch(endpoint, { method: id ? "PUT" : "POST", body: JSON.stringify(data) }), JumpserverConnectionsSchema, endpoint);
+  }
+
+  async getJumpserverBinding(projectId: string) {
+    const endpoint = `/api/projects/${encodeURIComponent(projectId)}/jumpserver`;
+    return parseJumpserver(await this.fetch(endpoint), JumpserverBindingSchema, endpoint);
+  }
+
+  async saveJumpserverBinding(projectId: string, data: JumpserverBindingInput) {
+    const endpoint = `/api/projects/${encodeURIComponent(projectId)}/jumpserver`;
+    return parseJumpserver(await this.fetch(endpoint, { method: "PUT", body: JSON.stringify(data) }), JumpserverBindingSchema, endpoint);
+  }
+
+  async getJumpserverHistory(projectId: string, day: string) {
+    const path = `/api/projects/${projectId}/jumpserver/history?day=${encodeURIComponent(day)}`;
+    return parseJumpserver(await this.fetch(path), JumpserverHistorySchema, path);
+  }
+  async listJumpserverOperations(projectId: string) {
+    const endpoint = `/api/projects/${encodeURIComponent(projectId)}/jumpserver/operations`;
+    return parseJumpserver(await this.fetch(endpoint), JumpserverOperationsSchema, endpoint);
+  }
+
+  async submitJumpserverOperation(projectId: string, data: JumpserverRequest) {
+    const endpoint = `/api/projects/${encodeURIComponent(projectId)}/jumpserver/operations`;
+    return parseJumpserver(await this.fetch(endpoint, { method: "POST", body: JSON.stringify(data) }), JumpserverOperationSchema, endpoint);
+  }
+
+  async readJumpserverResult(id: string, action: "refresh" | "audit") {
+    const endpoint = `/api/jumpserver/operations/${encodeURIComponent(id)}/${action}`;
+    return parseJumpserver(await this.fetch(endpoint, { method: "POST" }), JumpserverOperationSchema, endpoint);
   }
 
   async listWorkbenchCredentials() {

@@ -1,5 +1,4 @@
 "use client";
-import { OneSpecConfigurationSection } from "./onespec-configuration-section";
 
 import { useMemo, useState, useCallback, useRef, useEffect } from "react";
 import { useRegisterCommandBarContext } from "../../search/register-context";
@@ -31,13 +30,14 @@ import { ProjectTeamPanel } from "./project-team-panel";
 import { ProjectWorkbenchMetrics } from "./project-workbench-metrics";
 import { openCreateIssueWithPreference } from "@multica/core/issues/stores";
 import { ProjectResourcesSection } from "./project-resources-section";
+import { ProjectOperationsHistory } from "./project-operations-history";
+import { ProjectJumpserver } from "./project-jumpserver";
 import { deployTargetsOptions } from "@multica/core/workbench/configuration";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@multica/ui/components/ui/tabs";
 import { DeployTargetsSection } from "./deploy-targets-section";
 import { ApplicationDeploymentSection } from "./application-deployment-section";
 import { AutopilotsPage } from "../../autopilots/components/autopilots-page";
 import { RepositoryProfilesSection } from "./repository-profiles-section";
-import { ProjectRolesSection } from "./project-roles-section";
 import { ProjectBusinessTemplateSection } from "./project-business-template-section";
 import { ProjectStartDatePicker } from "./project-start-date-picker";
 import { ProjectDueDatePicker } from "./project-due-date-picker";
@@ -131,7 +131,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
   const wsPaths = useWorkspacePaths();
   const router = useNavigation();
   const requestedTab = router.searchParams.get("tab");
-  const projectTab = requestedTab === "applications" || requestedTab === "deployment" || requestedTab === "autopilots" || requestedTab === "settings" ? requestedTab : "tasks";
+  const projectTab = requestedTab === "applications" || requestedTab === "deployment" || requestedTab === "autopilots" || requestedTab === "settings" || requestedTab === "operations" ? requestedTab : "tasks";
   const targets = useQuery(deployTargetsOptions(wsId, projectId));
   const selectProjectTab = (value: string) => {
     const params = new URLSearchParams(router.searchParams);
@@ -525,8 +525,6 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
       {/* Resources */}
       <ProjectResourcesSection projectId={projectId} />
       <RepositoryProfilesSection key={`profiles-${projectId}`} projectId={projectId} />
-      <OneSpecConfigurationSection key={`onespec-${projectId}`} projectId={projectId} />
-      <ProjectRolesSection key={`roles-${projectId}`} projectId={projectId} />
       <ProjectBusinessTemplateSection key={`template-${projectId}`} projectId={projectId} />
     </div>
   );
@@ -546,12 +544,15 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
               <TabsTrigger value="tasks">{t(($) => $.deployment.tasks)}</TabsTrigger>
               <TabsTrigger value="applications">{t(($) => $.application_deployment.applications)}</TabsTrigger>
               <TabsTrigger value="autopilots">{tLayout(($) => $.nav.autopilots)}</TabsTrigger>
+              <TabsTrigger value="operations">{t(($) => $.operations_history.title)}</TabsTrigger>
               <TabsTrigger value="deployment">
                 {t(($) => $.application_deployment.environment_deployment)}
               </TabsTrigger>
             </TabsList>
             <TabsContent value="settings" className="min-h-0 overflow-auto px-6 pb-6"><div className="max-w-3xl rounded-xl border border-surface-border bg-surface p-5">{sidebarContent}</div></TabsContent>
+            <TabsContent value="operations" className="min-h-0 overflow-auto px-6 pb-6"><ProjectOperationsHistory projectId={projectId} /></TabsContent>
             <TabsContent value="deployment" className="min-h-0 overflow-auto px-6 pb-6">
+              <ProjectJumpserver key={`jumpserver-${projectId}`} projectId={projectId} />
               <ApplicationDeploymentSection key={projectId} projectId={projectId} view="deployment" />
               {!!targets.data?.targets.length && <details className="mt-6"><summary>{t(($) => $.application_deployment.legacy_targets)}</summary><DeployTargetsSection key={projectId} projectId={projectId} /></details>}
             </TabsContent>

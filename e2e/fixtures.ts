@@ -57,6 +57,13 @@ export class TestApiClient {
   private createdPropertyIds: string[] = [];
   private releaseFixtureProjectIds: string[] = [];
   private releaseFixturePullRequestIds: string[] = [];
+  private jumpserverFixtureOrigins: string[] = [];
+
+  trackJumpserverFixtureOrigin(origin: string) {
+    const url = new URL(origin);
+    if (url.hostname !== "127.0.0.1") throw new Error("JumpServer fixtures require a local mock server");
+    this.jumpserverFixtureOrigins.push(origin);
+  }
 
   trackApplicationReleaseProject(projectId: string) {
     if (!this.createdProjectIds.includes(projectId)) throw new Error("Release cleanup requires a test-owned project");
@@ -195,6 +202,14 @@ export class TestApiClient {
   }
 
   /** Create a project and register it for cleanup. */
+  async createOperationsActivity(projectId: string, title: string) {
+    const response = await this.authedFetch(`/api/projects/${projectId}/jumpserver/activities`, {
+      method: "POST", body: JSON.stringify({ title }),
+    });
+    if (!response.ok) throw new Error(`create operations activity failed: ${response.status}`);
+    return response.json();
+  }
+
   async createProject(title: string, opts?: Record<string, unknown>) {
     const res = await this.authedFetch("/api/projects", {
       method: "POST",
@@ -536,11 +551,32 @@ export class TestApiClient {
     return response.json();
   }
 
-  async configureOneSpec(projectId:string,input:Record<string,unknown>) {
-    if(!this.createdProjectIds.includes(projectId)) throw new Error("OneSpec requires a test-owned project");
-    const response=await this.authedFetch(`/api/projects/${projectId}/onespec`,{method:"PUT",body:JSON.stringify(input)});
-    if(!response.ok) throw new Error(`OneSpec configuration failed: ${response.status} ${await response.text()}`);
-    return response.json();
+  async seedLegacyOneSpecFlow(issueId: string, projectId: string, repositoryId: string) {
+    if (!this.createdProjectIds.includes(projectId) || !this.createdIssueIds.includes(issueId)) {
+      throw new Error("Historical OneSpec fixtures require test-owned resources");
+    }
+    const issue = await this.getIssue(issueId);
+    if (issue.project_id !== projectId) throw new Error("Issue belongs to a different project");
+    const roles = Object.fromEntries(["sched", "product", "dev", "test", "sec", "ops", "docs", "git"].map((role) => [role, { enabled: true }]));
+    const flow = {
+      v: 1, generation: 0, kind: "feature", phase: "requirements", status: "preparing",
+      rule_version: "1.1.0", runtime_id: "", overview_repository_id: repositoryId,
+      approver_id: issue.creator_id, team: { config: { v: 1, roles }, revision: 1 },
+      artifacts: [], decisions: [], git_operations: [],
+    };
+    const client = new pg.Client({ connectionString: DATABASE_URL });
+    await client.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(`INSERT INTO onespec_project_config (workspace_id,project_id,enabled,overview_repository_id) VALUES ($1,$2,true,$3)`, [this.workspaceId, projectId, repositoryId]);
+      await client.query(`INSERT INTO onespec_flow (workspace_id,issue_id,state) VALUES ($1,$2,$3)`, [this.workspaceId, issueId, JSON.stringify(flow)]);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      await client.end();
+    }
   }
   async oneSpec(issueId:string,action?:string,input?:Record<string,unknown>) {
     if(!this.createdIssueIds.includes(issueId)) throw new Error("OneSpec requires a test-owned issue");
@@ -640,6 +676,14 @@ export class TestApiClient {
 
   /** Clean up all issues created during this test. */
   async cleanup() {
+    if (this.jumpserverFixtureOrigins.length && this.workspaceId) {
+      const client = new pg.Client(DATABASE_URL);
+      await client.connect();
+      try {
+        await client.query("DELETE FROM jumpserver_connection WHERE workspace_id=$1 AND base_url=ANY($2::text[])", [this.workspaceId, this.jumpserverFixtureOrigins]);
+      } finally { await client.end(); }
+      this.jumpserverFixtureOrigins = [];
+    }
     if(this.releaseFixtureProjectIds.length && this.workspaceId) {
       const client=new pg.Client(DATABASE_URL);
       await client.connect();

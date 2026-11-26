@@ -43,6 +43,7 @@ import {
 import { GitHubMark } from "./github-mark";
 import { VCSConnectionRows } from "./code-vcs";
 import { WorkbenchCredentials } from "./workbench-credentials";
+import { JumpserverConnections } from "./jumpserver-connections";
 import { HostMark, HostStatus } from "./code-host";
 import { RepositoriesSection } from "./repositories-section";
 import { PRMergeStatusRow } from "./pr-merge-status-row";
@@ -321,6 +322,7 @@ export function CodeTab() {
       </SettingsSection>
 
       {isManager && <WorkbenchCredentials key={wsId} />}
+      {isManager && <JumpserverConnections key={`jumpserver-${wsId}`} />}
 
       <AlertDialog
         open={!!disconnectTarget}

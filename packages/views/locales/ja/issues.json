@@ -106,6 +106,7 @@
     "template_retry": "再試行"
   },
   "inline_run": {
+    "waiting_current_run": "待機中 · 現在の実行が終了するまで待っています",
     "label": "{{name}} の実行",
     "stop": "停止",
     "stopping": "停止中...",
@@ -2183,6 +2184,7 @@
     "pause_scope": "このタスクとサブタスクの実行を一時停止"
   },
   "conversation": {
+    "other": "その他",
     "more": "送信オプション",
     "answer": "質問に回答",
     "answered": "回答済み",

@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { createTestApi, loginAsDefault } from "./helpers";
 import type { TestApiClient } from "./fixtures";
 
-test.describe("OneSpec versioned workflow", () => {
+test.describe("Historical OneSpec versioned workflow", () => {
   test.use({ locale: "en-US" });
   test.beforeEach(({ page }) => { page.setDefaultTimeout(15_000); });
   let api: TestApiClient;
@@ -21,14 +21,10 @@ test.describe("OneSpec versioned workflow", () => {
       project.id,
       "https://example.test/onespec-docs.git",
     );
-    await api.configureOneSpec(project.id, {
-      enabled: true,
-      overview_repository_id: repo.id,
-      expected_revision: 0,
-    });
     const issue = await api.createIssue("Document an upstream change", {
       project_id: project.id,
     });
+    await api.seedLegacyOneSpecFlow(issue.id, project.id, repo.id);
     let state = await api.oneSpec(issue.id);
     await api.oneSpec(issue.id, "kind", {
       expected_revision: state.revision,
@@ -129,14 +125,10 @@ test.describe("OneSpec versioned workflow", () => {
       project.id,
       "https://example.test/onespec-release.git",
     );
-    await api.configureOneSpec(project.id, {
-      enabled: true,
-      overview_repository_id: repo.id,
-      expected_revision: 0,
-    });
     const issue = await api.createIssue("Prepare static website release", {
       project_id: project.id,
     });
+    await api.seedLegacyOneSpecFlow(issue.id, project.id, repo.id);
     let state = await api.oneSpec(issue.id);
     state = await api.oneSpec(issue.id, "kind", {
       expected_revision: state.revision,
@@ -205,11 +197,6 @@ test.describe("OneSpec versioned workflow", () => {
       project.id,
       "https://example.test/onespec-feature.git",
     );
-    await api.configureOneSpec(project.id, {
-      enabled: true,
-      overview_repository_id: repo.id,
-      expected_revision: 0,
-    });
     const issue = await api.createIssue("Implement a small report change", {
       project_id: project.id,
       acceptance_criteria: {
@@ -218,6 +205,7 @@ test.describe("OneSpec versioned workflow", () => {
         bounds: [],
       },
     });
+    await api.seedLegacyOneSpecFlow(issue.id, project.id, repo.id);
     const slug = await loginAsDefault(page);
     await page.goto(`/${slug}/issues/${issue.id}`);
     const panel = page.getByRole("region", {

@@ -19,6 +19,10 @@ const (
 // teardown. Adding a table requires an explicit ownership decision here; the
 // handler deletion graph must then implement that decision before CI passes.
 var workspaceDeletionManifest = map[string]workspaceDeleteAction{
+	"jumpserver_connection":              workspaceDelete,
+	"jumpserver_binding":                 workspaceDelete,
+	"jumpserver_activity":                workspaceDelete,
+	"jumpserver_operation":               workspaceDelete,
 	"onespec_flow":                       workspaceDelete,
 	"onespec_project_config":             workspaceDelete,
 	"onespec_workspace_config":           workspaceDelete,

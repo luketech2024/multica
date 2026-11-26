@@ -37,7 +37,7 @@ func ResolveOneSpecFlow(ctx context.Context, q *db.Queries, issue db.Issue, kind
 	if err != nil {
 		return workbench.OneSpecFlow{}, err
 	}
-	setup, err := ResolveOneSpecTeam(ctx, q, issue.WorkspaceID, issue.CreatorID, &project, false)
+	setup, err := ResolveOneSpecTeam(ctx, q, issue.WorkspaceID, issue.CreatorID, &project)
 	if err != nil {
 		return workbench.OneSpecFlow{}, err
 	}

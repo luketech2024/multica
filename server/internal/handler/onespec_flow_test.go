@@ -1,13 +1,13 @@
 package handler
 
 import (
-	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/multica-ai/multica/server/internal/service"
 	"github.com/multica-ai/multica/server/internal/testutil"
 	"github.com/multica-ai/multica/server/internal/workbench"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
@@ -27,11 +27,11 @@ func TestOneSpecWorkflowHTTP(t *testing.T) {
 		t.Fatal("database required")
 	}
 	project := dbfx.Project(t, "OneSpec documentation")
-	config := testutil.WithURLParams(newRequest("PUT", "/", map[string]any{"enabled": true, "expected_revision": 0}), "id", project)
-	testutil.Call(t, testHandler.SaveOneSpecProject, config).Want(http.StatusOK)
+	seedLegacyOneSpecProject(t, project)
 	var repoID string
 	dbfx.QueryRow(t, `INSERT INTO project_resource (project_id,workspace_id,resource_type,resource_ref,created_by) VALUES ($1,$2,'git_repo','{"url":"https://example.test/repo.git"}',$3) RETURNING id`, project, testWorkspaceID, testUserID).Scan(&repoID)
 	issue := createIssueWithPropertyBody(t, map[string]any{"title": "Document upstream changes", "project_id": project, "acceptance_criteria": map[string]any{"v": 1, "items": []map[string]any{{"text": "Document the imported behavior"}}}})
+	seedLegacyOneSpecFlow(t, issue.ID)
 	var state oneSpecResponse
 	get := func() {
 		t.Helper()
@@ -50,7 +50,7 @@ func TestOneSpecWorkflowHTTP(t *testing.T) {
 			response.JSON(&state)
 		}
 	}
-	testutil.Call(t, testHandler.SaveOneSpecProject, testutil.WithURLParams(newRequest("PUT", "/", map[string]any{"enabled": true, "expected_revision": 1, "overview_repository_id": repoID}), "id", project)).Want(200)
+	dbfx.Exec(t, `UPDATE onespec_project_config SET overview_repository_id=$2 WHERE project_id=$1`, project, repoID)
 	call("refresh-configuration", map[string]any{}, 200)
 	if state.Flow.OverviewRepositoryID != repoID || state.Flow.Generation != 1 {
 		t.Fatal("unstarted workflow did not refresh its configuration")
@@ -78,13 +78,14 @@ func TestOneSpecWorkflowHTTP(t *testing.T) {
 	if status != "done" || state.Flow.Status != "completed" {
 		t.Fatalf("workflow did not complete: %s %+v", status, state.Flow)
 	}
-	testutil.Call(t, testHandler.SaveOneSpecProject, testutil.WithURLParams(newRequest("PUT", "/", map[string]any{"enabled": false, "expected_revision": 0}), "id", project)).Want(409)
+	testutil.Call(t, testHandler.SaveOneSpecProject, testutil.WithURLParams(newRequest("PUT", "/", map[string]any{"enabled": false, "expected_revision": 0}), "id", project)).Want(410)
 }
 
 func TestOneSpecRunPreservesExecutionPause(t *testing.T) {
 	project := dbfx.Project(t, "Paused OneSpec task")
-	testutil.Call(t, testHandler.SaveOneSpecProject, testutil.WithURLParams(newRequest("PUT", "/", map[string]any{"enabled": true, "expected_revision": 0}), "id", project)).Want(200)
+	seedLegacyOneSpecProject(t, project)
 	issue := createIssueWithPropertyBody(t, map[string]any{"title": "Keep task paused", "project_id": project})
+	seedLegacyOneSpecFlow(t, issue.ID)
 	var state oneSpecResponse
 	testutil.Call(t, testHandler.GetOneSpecFlow, testutil.WithURLParams(newRequest("GET", "/", nil), "id", issue.ID)).Want(200).JSON(&state)
 	dbfx.Exec(t, `UPDATE issue SET properties=jsonb_set(properties,'{workbench_pause}','{"v":1,"phase":"paused","previous_status":"todo"}'::jsonb) WHERE id=$1`, issue.ID)
@@ -98,10 +99,11 @@ func TestOneSpecRunPreservesExecutionPause(t *testing.T) {
 
 func TestOneSpecConfirmedPlanAndRevision(t *testing.T) {
 	project := dbfx.Project(t, "OneSpec plan")
-	testutil.Call(t, testHandler.SaveOneSpecProject, testutil.WithURLParams(newRequest("PUT", "/", map[string]any{"enabled": true, "expected_revision": 0}), "id", project)).Want(200)
+	seedLegacyOneSpecProject(t, project)
 	var repoID string
 	dbfx.QueryRow(t, `INSERT INTO project_resource (project_id,workspace_id,resource_type,resource_ref,created_by) VALUES ($1,$2,'git_repo','{"url":"https://example.test/repo.git"}',$3) RETURNING id`, project, testWorkspaceID, testUserID).Scan(&repoID)
 	issue := createIssueWithPropertyBody(t, map[string]any{"title": "Implement verified change", "project_id": project, "acceptance_criteria": map[string]any{"v": 1, "items": []map[string]any{{"text": "The report includes every row"}}}})
+	seedLegacyOneSpecFlow(t, issue.ID)
 	var state oneSpecResponse
 	get := func() {
 		t.Helper()
@@ -154,40 +156,11 @@ func TestOneSpecConfirmedPlanAndRevision(t *testing.T) {
 	apply(tasks, 409)
 }
 
-func TestOneSpecTeamReuseAndRuntimeSnapshot(t *testing.T) {
-	runtime := handlerTestRuntimeID(t)
-	var defaults oneSpecConfiguration
-	testutil.Call(t, testHandler.GetOneSpecWorkspace, testutil.WithURLParams(newRequest("GET", "/", nil), "id", testWorkspaceID)).Want(200).JSON(&defaults)
-	testutil.Call(t, testHandler.SaveOneSpecWorkspace, testutil.WithURLParams(newRequest("PUT", "/", map[string]any{"default_runtime_id": runtime, "expected_revision": defaults.Revision}), "id", testWorkspaceID)).Want(200)
-	first := dbfx.Project(t, "OneSpec team first")
-	second := dbfx.Project(t, "OneSpec team second")
-	var firstTeam, secondTeam ProjectRolesResponse
-	for _, project := range []string{first, second} {
-		testutil.Call(t, testHandler.SaveOneSpecProject, testutil.WithURLParams(newRequest("PUT", "/", map[string]any{"enabled": true, "expected_revision": 0}), "id", project)).Want(200)
-	}
-	testutil.Call(t, testHandler.ProvisionOneSpecTeam, testutil.WithURLParams(newRequest("POST", "/", nil), "id", first)).Want(200).JSON(&firstTeam)
-	testutil.Call(t, testHandler.ProvisionOneSpecTeam, testutil.WithURLParams(newRequest("POST", "/", nil), "id", second)).Want(200).JSON(&secondTeam)
-	if *firstTeam.Config.Roles["dev"].AgentID != *secondTeam.Config.Roles["dev"].AgentID {
-		t.Fatal("projects did not reuse platform agents")
-	}
-	var count int
-	dbfx.QueryRow(t, `SELECT count(*) FROM agent WHERE workspace_id=$1 AND runtime_id=$2 AND system_key LIKE 'onespec:%'`, testWorkspaceID, runtime).Scan(&count)
-	if count != 7 {
-		t.Fatalf("expected seven platform roles, got %d", count)
-	}
-	issue := createIssueWithPropertyBody(t, map[string]any{"title": "Keep runtime snapshot", "project_id": first})
-	testutil.Call(t, testHandler.SaveOneSpecProject, testutil.WithURLParams(newRequest("PUT", "/", map[string]any{"enabled": false, "expected_revision": 1}), "id", first)).Want(200)
-	var state oneSpecResponse
-	testutil.Call(t, testHandler.GetOneSpecFlow, testutil.WithURLParams(newRequest("GET", "/", nil), "id", issue.ID)).Want(200).JSON(&state)
-	if state.Flow.RuntimeID != runtime || *state.Flow.Team.Config.Roles["dev"].AgentID != *firstTeam.Config.Roles["dev"].AgentID {
-		t.Fatal("existing task snapshot changed")
-	}
-}
-
 func TestOneSpecConfirmationAuthority(t *testing.T) {
 	project := dbfx.Project(t, "OneSpec confirmation authority")
-	testutil.Call(t, testHandler.SaveOneSpecProject, testutil.WithURLParams(newRequest("PUT", "/", map[string]any{"enabled": true, "expected_revision": 0}), "id", project)).Want(200)
+	seedLegacyOneSpecProject(t, project)
 	issue := createIssueWithPropertyBody(t, map[string]any{"title": "Confirm as creator or lead", "project_id": project})
+	seedLegacyOneSpecFlow(t, issue.ID)
 	other := dbfx.User(t, "Other confirmer", "onespec-confirm@example.test")
 	dbfx.Member(t, testWorkspaceID, other, "member")
 	var state oneSpecResponse
@@ -212,4 +185,22 @@ func prepareOneSpecRequirements(t *testing.T, id string) {
 	criteria, _ := workbench.ParseRequirements(current.AcceptanceCriteria)
 	criteria.Items[0].Checked = &workbench.Check{}
 	testutil.Call(t, testHandler.UpdateIssue, testutil.WithURLParams(newRequest("PUT", "/", map[string]any{"expected_revision": current.Revision, "acceptance_criteria": criteria}), "id", id)).Want(200)
+}
+
+func seedLegacyOneSpecProject(t *testing.T, projectID string) {
+	t.Helper()
+	dbfx.Exec(t, `INSERT INTO onespec_project_config(workspace_id, project_id, enabled) VALUES ($1,$2,true)`, testWorkspaceID, projectID)
+	dbfx.Cleanup(t, `DELETE FROM onespec_project_config WHERE project_id=$1`, projectID)
+}
+
+func seedLegacyOneSpecFlow(t *testing.T, issueID string) {
+	t.Helper()
+	issue, err := testHandler.Queries.GetIssue(t.Context(), parseUUID(issueID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.InitializeOneSpecFlow(t.Context(), testHandler.Queries, issue, "feature"); err != nil {
+		t.Fatal(err)
+	}
+	dbfx.Cleanup(t, `DELETE FROM onespec_flow WHERE issue_id=$1`, issueID)
 }

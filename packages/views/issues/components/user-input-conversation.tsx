@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@multica/ui/components/ui/button";
 import { useAnswerUserInput } from "@multica/core/issues/user-input";
 import type { TaskUserInput, UserInputResponse } from "@multica/core/issues/user-input-schema";
@@ -31,6 +31,7 @@ export function UserInputComposer({ wsId, request, pauseControl }: {
 }) {
   const { t } = useT("issues");
   const prefix = `input:${request.id}`;
+  const composerRef = useRef<HTMLDivElement>(null);
   const answerKey = (id: string) => `reply:${request.issue_id}:${prefix}:answer:${id}` as const;
   const drafts = useCommentDraftStore((state) => state.drafts);
   const questions = request.request.questions;
@@ -68,11 +69,17 @@ export function UserInputComposer({ wsId, request, pauseControl }: {
       return false;
     }
   };
-  return <div className="space-y-2" data-testid="user-input-composer">
+  return <div ref={composerRef} className="space-y-2" data-testid="user-input-composer">
     <p className="text-caption">{t(($) => $.conversation.answer)} · {question.header || question.question} · {index + 1}/{questions.length}</p>
     {questions.length > 1 && <div className="flex flex-wrap gap-1">{questions.map((item, i) => <Button key={item.id} size="xs" variant={index === i ? "secondary" : "ghost"} disabled={mutation.isPending || mutation.isSuccess || pauseControl?.pending} onClick={() => setIndex(i)}>{item.header || String(i + 1)}</Button>)}</div>}
     <p className="text-body-sm" aria-live="polite">{question.question}</p>
-    <div className="flex flex-wrap gap-2">{question.options.map((option) => <Button key={option.label} size="sm" variant={selectedAnswer === option.label ? "secondary" : "outline"} aria-pressed={selectedAnswer === option.label} className={`h-auto max-w-full flex-col items-start whitespace-normal py-2 text-left ${selectedAnswer === option.label ? "ring-2 ring-ring" : ""}`} disabled={mutation.isPending || mutation.isSuccess || pauseControl?.pending} onClick={() => void submit(option.label)}><span>{option.label}{option.recommended && ` · ${t(($) => $.discussion.recommended)}`}</span>{option.description && <span className="text-caption text-muted-foreground">{option.description}</span>}</Button>)}</div>
+    <div className="flex flex-wrap gap-2">{question.options.map((option) => <Button key={option.label} size="sm" variant={selectedAnswer === option.label ? "secondary" : "outline"} aria-pressed={selectedAnswer === option.label} className={`h-auto max-w-full flex-col items-start whitespace-normal py-2 text-left ${selectedAnswer === option.label ? "ring-2 ring-ring" : ""}`} disabled={mutation.isPending || mutation.isSuccess || pauseControl?.pending} onClick={() => void submit(option.label)}><span>{option.label}{option.recommended && ` · ${t(($) => $.discussion.recommended)}`}</span>{option.description && <span className="text-caption text-muted-foreground">{option.description}</span>}</Button>)}
+      {question.isOther && question.options.length > 0 && <Button size="sm" variant="outline" disabled={mutation.isPending || mutation.isSuccess || pauseControl?.pending} onClick={() => {
+        setError(undefined);
+        composerRef.current?.querySelector<HTMLButtonElement>('[data-testid="comment-composer-shell"]')?.click();
+        requestAnimationFrame(() => composerRef.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus());
+      }}>{t(($) => $.conversation.other)}</Button>}
+    </div>
     {error && <p role="alert" className="text-caption text-destructive">{error}</p>}
     <CommentInput key={threadId} issueId={request.issue_id} parentId={request.id} draftThreadId={threadId} compact docked localCommand textOnly inputLabel={t(($) => $.conversation.answer)} submitLabel={t(($) => nextQuestion >= 0 ? $.discussion.next_question : $.discussion.submit_answers)} sendDisabled={mutation.isPending || mutation.isSuccess || pauseControl?.pending} pauseControl={pauseControl} onSubmit={submit} />
   </div>;

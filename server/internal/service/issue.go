@@ -589,10 +589,6 @@ func (s *IssueService) Create(ctx context.Context, p IssueCreateParams, opts Iss
 		}
 	}
 
-	if _, err := InitializeOneSpecFlow(ctx, qtx, issue, "feature"); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return IssueCreateResult{}, fmt.Errorf("initialize OneSpec: %w", err)
-	}
-
 	discussFirst := !issue.ParentIssueID.Valid && issue.ProjectID.Valid && p.CreatorType == "member" && strings.TrimSpace(issue.Description.String) == "" && len(p.AcceptanceCriteria) > 0
 	if criteria, e := workbench.ParseRequirements(p.AcceptanceCriteria); e == nil && len(criteria.Items) > 0 {
 		discussFirst = false

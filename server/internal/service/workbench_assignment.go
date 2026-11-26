@@ -25,7 +25,7 @@ func assignInitialWorkbenchRole(ctx context.Context, q *db.Queries, params *Issu
 		roleName = "product"
 	}
 	role := criteria.Team.Config.Roles[roleName]
-	if role.AgentID == nil {
+	if role.AgentID == nil || role.BindingSource == "onespec_default" {
 		params.AssigneeType = pgtype.Text{String: "member", Valid: true}
 		params.AssigneeID = params.CreatorID
 		return nil

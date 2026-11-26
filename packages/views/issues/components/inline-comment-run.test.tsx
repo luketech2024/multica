@@ -51,6 +51,16 @@ function setup(initialTask: AgentTask, hasReply = false, presentation: "inline" 
 }
 
 describe("InlineCommentRun", () => {
+  it("explains when a queued run is waiting for the same agent's current execution", async () => {
+    const queued = task({ status: "queued", started_at: null });
+    const { client } = setup(queued);
+    act(() => client.setQueryData(issueKeys.tasks("issue"), [queued, task({ id: "previous-run" })]));
+    expect(await screen.findByText("Queued · waiting for the current run to finish")).toBeVisible();
+    act(() => client.setQueryData(issueKeys.tasks("issue"), [queued, task({ id: "previous-run", status: "completed" })]));
+    expect(await screen.findByText("Waiting for an available agent.")).toBeVisible();
+    expect(screen.queryByText("Queued · waiting for the current run to finish")).not.toBeInTheDocument();
+  });
+
   it("places a delivered steer between the steps it arrived between", async () => {
     vi.mocked(api.listTaskMessages).mockResolvedValue([
       { task_id: id, issue_id: "issue", seq: 1, type: "tool_use", tool: "exec_command", input: { command: "cat login.tsx" }, created_at: "2026-09-07T00:00:05Z" },

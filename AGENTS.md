@@ -121,6 +121,8 @@ Workspace-scoped queries filter by `workspace_id`; membership gates access and `
 
 ## Change and Delivery Rules
 
+- OneSpec role workflows are retired. New workspaces, projects, and issues must not initialize their roles or stage flows. Existing flow records remain available for history and already-started workflows. Use ordinary agents with workspace skills for new work. Legacy `onespec:` agents can be archived through the normal ownership checks; other system agents retain their protection.
+
 - Keep changes scoped; reuse existing patterns.
 - Before adding complexity for a speculative or vanishingly unlikely race or security edge case, explain the concrete failure mode, likelihood, and complexity cost to the user and get their buy-in. Do not silently expand scope for theoretical robustness.
 - Do not add internal compatibility shims, dual writes, fallback paths, or legacy adapters unless requested. This does not relax API response compatibility above.

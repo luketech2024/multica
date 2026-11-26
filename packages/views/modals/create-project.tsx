@@ -1,11 +1,8 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { ProjectRolesSchema, projectRoleOrder, type RepositoryProfileInput } from "@multica/core/workbench/configuration";
+import { type RepositoryProfileInput } from "@multica/core/workbench/configuration";
 import { RepositoryProfileFields } from "../projects/components/repository-profile-fields";
-import { ProjectRolesFields } from "../projects/components/project-roles-fields";
-import { ConfigurationSelect } from "../projects/components/configuration-select";
-import { Switch } from "@multica/ui/components/ui/switch";
 import { BusinessTemplatePicker } from "../projects/components/business-template-picker";
 import { CalendarClock, CalendarDays, ChevronRight, FolderOpen, GitBranch, Maximize2, Minimize2, MoreHorizontal, Pencil, Search, X as XIcon, UserMinus } from "@multica/ui/icons";
 
@@ -38,7 +35,6 @@ import {
 } from "@multica/core/projects/config";
 import { splitGithubUrlRef } from "@multica/core/github";
 import { useWorkspaceId } from "@multica/core/hooks";
-import { useAuthStore } from "@multica/core/auth";
 import { useCurrentWorkspace, useWorkspacePaths } from "@multica/core/paths";
 import { memberListOptions, agentListOptions } from "@multica/core/workspace/queries";
 import { useActorName } from "@multica/core/workspace/hooks";
@@ -84,8 +80,6 @@ import {
 import { useLocalDaemonStatus } from "../platform/use-local-daemon-status";
 import {
   runtimeAdvertisesLocalWorktree,
-  isRuntimeUsableForUser,
-  runtimeDisplayLabel,
   runtimeListOptions,
 } from "@multica/core/runtimes";
 import { useConfigStore } from "@multica/core/config";
@@ -161,7 +155,6 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
   const workspaceName = workspace?.name;
   const wsPaths = useWorkspacePaths();
   const wsId = useWorkspaceId();
-  const userId = useAuthStore((state) => state.user?.id ?? null);
   const { data: members = [] } = useQuery(memberListOptions(wsId));
   const { data: agents = [] } = useQuery(agentListOptions(wsId));
   const { data: projects = [] } = useQuery(projectListOptions(wsId));
@@ -174,18 +167,8 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
   const clearDraft = useProjectDraftStore((s) => s.clearDraft);
 
   const [step, setStep] = useState(0);
-  const [oneSpecEnabled, setOneSpecEnabled] = useState(draft.oneSpecEnabled ?? false);
-  const [oneSpecRuntimeId, setOneSpecRuntimeId] = useState(draft.oneSpecRuntimeId ?? "");
-  const oneSpecRuntimes = useQuery(runtimeListOptions(wsId));
   const [repositoryProfiles, setRepositoryProfiles] = useState<Record<string, RepositoryProfileInput>>(draft.repositoryProfiles ?? {});
   const [businessTemplate, setBusinessTemplate] = useState(draft.businessTemplate);
-  const [team, setTeam] = useState(() => draft.workbenchRoles ?? ProjectRolesSchema.parse({
-    revision: 1,
-    config: {
-      v: 1,
-      roles: Object.fromEntries(projectRoleOrder.map((role) => [role, { enabled: true }])),
-    },
-  }).config);
   const [title, setTitle] = useState(draft.title);
   const [description, setDescription] = useState(draft.description);
   const titleLength = Array.from(title.trim()).length;
@@ -205,7 +188,6 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
   const [dueDatePickerOpen, setDueDatePickerOpen] = useState(false);
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [initializingTeam, setInitializingTeam] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   // Repos selected to attach as github_repo resources after the project is
   // created. Stored as URLs (not full ProjectResource rows) — they're not
@@ -384,7 +366,7 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
   const handleSubmit = async () => {
     // Checked here as well as on the button: TitleEditor's onSubmit calls this
     // directly, so a disabled button alone leaves the keyboard path open.
-    if (!validBasics || submitting || initializingTeam) return;
+    if (!validBasics || submitting) return;
     if (step > 0 && hasInvalidProfile) return;
     if (sourceMode === "repos" && hasRejectedRepoRef) return;
     if (step < 2) {
@@ -429,10 +411,7 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
     setSubmitting(true);
     try {
       const project = await createProject.mutateAsync({
-        onespec_enabled: oneSpecEnabled,
-        onespec_runtime_id: oneSpecEnabled ? oneSpecRuntimeId || null : undefined,
         title: title.trim(),
-        workbench_roles: team,
         business_template: businessTemplate,
         description: descEditorRef.current?.getMarkdown()?.trim() || undefined,
         icon,
@@ -979,16 +958,9 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
             <BusinessTemplatePicker value={businessTemplate} onChange={(asset) => {
               const selected = { id: asset.id, revision: asset.revision };
               const nextDescription = descEditorRef.current?.getMarkdown()?.trim() || asset.content.background.join("\n");
-              const nextTeam = ProjectRolesSchema.parse({
-                revision: 1,
-                config: { v: 1, roles: Object.fromEntries(projectRoleOrder.map((role) => [role, {
-                  ...team.roles[role], enabled: !asset.disabled_roles.includes(role),
-                }])) },
-              }).config;
               setBusinessTemplate(selected);
               setDescription(nextDescription);
-              setTeam(nextTeam);
-              setDraft({ businessTemplate: selected, description: nextDescription, workbenchRoles: nextTeam });
+              setDraft({ businessTemplate: selected, description: nextDescription });
               if (!title.trim() && asset.id !== "blank") updateTitle(asset.content.name);
             }} />
           </div>
@@ -1033,37 +1005,12 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
           </ul>
         </div>}
         {step === 2 && <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3 space-y-3">
-          <h3 className="text-label font-medium">{tProjects(($) => $.wizard.team)}</h3>
           <p className="text-caption text-muted-foreground">
             {tProjects(($) => $.wizard.summary, {
               title,
               count: sourceMode === "repos" ? selectedRepos.length : Number(!!selectedLocalPath),
             })}
           </p>
-          <label className="flex items-center gap-2">
-            <Switch checked={oneSpecEnabled} disabled={submitting} onCheckedChange={(enabled) => {
-              setOneSpecEnabled(enabled);
-              setDraft({ oneSpecEnabled: enabled });
-            }} />
-            {tProjects(($) => $.onespec.enabled)}
-          </label>
-          {oneSpecEnabled && <>
-            <p className="text-caption text-muted-foreground">{tProjects(($) => $.onespec.auto_team)}</p>
-            <ConfigurationSelect
-              label={tProjects(($) => $.onespec.runtime)}
-              value={oneSpecRuntimeId}
-              disabled={submitting || oneSpecRuntimes.isPending || oneSpecRuntimes.isError}
-              items={[{ value: "", label: tProjects(($) => $.onespec.inherit) }, ...(oneSpecRuntimes.data ?? []).filter((runtime) => isRuntimeUsableForUser(runtime, userId)).map((runtime) => ({ value: runtime.id, label: runtimeDisplayLabel(runtime) }))]}
-              onChange={(value) => {
-                setOneSpecRuntimeId(value);
-                setDraft({ oneSpecRuntimeId: value });
-              }}
-            />
-          </>}
-          <ProjectRolesFields config={team} allowInitialize={!oneSpecEnabled} disabled={submitting} onBusyChange={setInitializingTeam} onChange={(config) => {
-            setTeam(config);
-            setDraft({ workbenchRoles: config });
-          }} />
         </div>}
 
         {/* Property toolbar — mirrors the create-issue footer: a wrapping pill
@@ -1264,7 +1211,7 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
         {/* Footer action bar — primary action in its own strip, matching
             create-issue. */}
         <div className="flex items-center justify-end gap-2 border-t px-4 py-3 shrink-0">
-          {step > 0 && <Button variant="outline" size="sm" disabled={submitting || initializingTeam} onClick={() => setStep(step - 1)}>
+          {step > 0 && <Button variant="outline" size="sm" disabled={submitting} onClick={() => setStep(step - 1)}>
             {tProjects(($) => $.wizard.back)}
           </Button>}
           <Button
@@ -1273,7 +1220,6 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
             disabled={
               !validBasics ||
               submitting ||
-              initializingTeam ||
               (sourceMode === "repos" && hasRejectedRepoRef) || (step > 0 && hasInvalidProfile)
             }
             className="shrink-0"

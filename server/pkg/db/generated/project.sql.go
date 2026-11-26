@@ -14,6 +14,7 @@ import (
 const countIssuesByProject = `-- name: CountIssuesByProject :one
 SELECT count(*) FROM issue
 WHERE project_id = $1
+ AND COALESCE(metadata->>'jumpserver_internal_review', 'false') <> 'true'
 `
 
 func (q *Queries) CountIssuesByProject(ctx context.Context, projectID pgtype.UUID) (int64, error) {
@@ -135,6 +136,7 @@ FROM issue
 WHERE workspace_id = $2::uuid
   AND project_id = ANY($3::uuid[])
   AND parent_issue_id IS NULL
+  AND COALESCE(metadata->>'jumpserver_internal_review', 'false') <> 'true'
 GROUP BY project_id
 `
 

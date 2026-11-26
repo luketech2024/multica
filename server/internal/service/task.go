@@ -7729,6 +7729,10 @@ func (s *TaskService) ResolveTaskScopeChecked(ctx context.Context, task db.Agent
 	if qc, ok := s.parseQuickCreateContext(task); ok {
 		return TaskScope{WorkspaceID: qc.WorkspaceID}, nil
 	}
+	var review JumpserverReviewContext
+	if json.Unmarshal(task.Context, &review) == nil && review.Type == JumpserverReviewContextType {
+		return TaskScope{WorkspaceID: review.WorkspaceID}, nil
+	}
 	if lookupErr != nil {
 		return TaskScope{}, fmt.Errorf("resolve task workspace: %w", lookupErr)
 	}

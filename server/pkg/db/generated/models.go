@@ -1173,6 +1173,69 @@ type IssueWorkflow struct {
 	OwnerID          pgtype.UUID        `json:"owner_id"`
 }
 
+type JumpserverActivity struct {
+	ID            pgtype.UUID        `json:"id"`
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	ProjectID     pgtype.UUID        `json:"project_id"`
+	RequesterID   pgtype.UUID        `json:"requester_id"`
+	ChatSessionID pgtype.UUID        `json:"chat_session_id"`
+	Title         string             `json:"title"`
+	Summary       string             `json:"summary"`
+	CompletedAt   pgtype.Timestamptz `json:"completed_at"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
+type JumpserverBinding struct {
+	ProjectID    pgtype.UUID     `json:"project_id"`
+	WorkspaceID  pgtype.UUID     `json:"workspace_id"`
+	ConnectionID pgtype.UUID     `json:"connection_id"`
+	Config       json.RawMessage `json:"config"`
+	Revision     int64           `json:"revision"`
+}
+
+type JumpserverConnection struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Name        string             `json:"name"`
+	BaseUrl     string             `json:"base_url"`
+	OrgID       string             `json:"org_id"`
+	OpsUserID   string             `json:"ops_user_id"`
+	AuditUserID string             `json:"audit_user_id"`
+	SecretEnc   []byte             `json:"secret_enc"`
+	WrappedKey  []byte             `json:"wrapped_key"`
+	Revision    int64              `json:"revision"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type JumpserverOperation struct {
+	ID                 pgtype.UUID        `json:"id"`
+	WorkspaceID        pgtype.UUID        `json:"workspace_id"`
+	ProjectID          pgtype.UUID        `json:"project_id"`
+	ConnectionID       pgtype.UUID        `json:"connection_id"`
+	ConnectionRevision int64              `json:"connection_revision"`
+	BindingRevision    int64              `json:"binding_revision"`
+	ReviewerID         pgtype.UUID        `json:"reviewer_id"`
+	RequesterID        pgtype.UUID        `json:"requester_id"`
+	ReviewIssueID      pgtype.UUID        `json:"review_issue_id"`
+	Request            json.RawMessage    `json:"request"`
+	Command            string             `json:"command"`
+	Status             string             `json:"status"`
+	ReviewReason       string             `json:"review_reason"`
+	ExecutionID        string             `json:"execution_id"`
+	Output             string             `json:"output"`
+	Truncated          bool               `json:"truncated"`
+	AuditRecord        json.RawMessage    `json:"audit_record"`
+	AuditStatus        string             `json:"audit_status"`
+	AuditReason        string             `json:"audit_reason"`
+	Error              string             `json:"error"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
+	ActivityID         pgtype.UUID        `json:"activity_id"`
+	ReviewTaskID       pgtype.UUID        `json:"review_task_id"`
+	RequestKey         pgtype.Text        `json:"request_key"`
+}
+
 type LarkBindingToken struct {
 	TokenHash      string             `json:"token_hash"`
 	WorkspaceID    pgtype.UUID        `json:"workspace_id"`

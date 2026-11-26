@@ -224,21 +224,20 @@ vi.mock("sonner", () => ({
 import { CreateProjectModal } from "./create-project";
 
 describe("CreateProjectModal", () => {
-  it.each([false, true])("creates a project with OneSpec enabled only after explicit selection (%s)", async (enabled) => {
+  it("creates a project without legacy OneSpec setup or role bindings", async () => {
     createProjectMock.mockClear();
     const user = userEvent.setup();
     renderWithI18n(<CreateProjectModal onClose={vi.fn()} />);
-    await user.type(screen.getByPlaceholderText(/project title/i), "Optional OneSpec");
+    await user.type(screen.getByPlaceholderText(/project title/i), "Skill workflow");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
-    const toggle = screen.getByRole("switch", { name: "Enable OneSpec for new tasks" });
-    expect(toggle).not.toBeChecked();
-    if (enabled) await user.click(toggle);
+    expect(screen.queryByRole("switch", { name: "Enable OneSpec for new tasks" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^create project$/i }));
-    expect(createProjectMock).toHaveBeenCalledWith(expect.objectContaining({
-      onespec_enabled: enabled,
-      onespec_runtime_id: enabled ? null : undefined,
-    }));
+    expect(createProjectMock).toHaveBeenCalled();
+    const input = createProjectMock.mock.calls[0]![0];
+    expect(input).not.toHaveProperty("onespec_enabled");
+    expect(input).not.toHaveProperty("onespec_runtime_id");
+    expect(input).not.toHaveProperty("workbench_roles");
   });
   it("keeps repository profiles through a failed create and sends each with its source", async () => {
     createProjectMock.mockClear();
@@ -277,7 +276,7 @@ describe("CreateProjectModal", () => {
     await user.clear(screen.getByPlaceholderText("Describe the project and its constraints (required)"));
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
   });
-  it("retains the team and current step after creation fails, then retries atomically", async () => {
+  it("retains the summary step after creation fails, then retries atomically", async () => {
     createProjectMock.mockClear();
     createProjectMock.mockRejectedValueOnce(new Error("Save failed"));
     const onClose = vi.fn();
@@ -286,16 +285,13 @@ describe("CreateProjectModal", () => {
     await user.type(screen.getByPlaceholderText(/project title/i), "Team configuration");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("switch", { name: "Security" }));
     await user.click(screen.getByRole("button", { name: /^create project$/i }));
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole("switch", { name: "Security" })).not.toBeChecked();
-    expect(screen.getByRole("switch", { name: "Product" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: /^create project$/i })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: /^create project$/i }));
     expect(createProjectMock).toHaveBeenCalledTimes(2);
     expect(createProjectMock.mock.calls[1]?.[0]).toMatchObject({
       title: "Team configuration",
-      workbench_roles: { roles: { sec: { enabled: false }, product: { enabled: true } } },
     });
     expect(onClose).toHaveBeenCalledTimes(1);
   });

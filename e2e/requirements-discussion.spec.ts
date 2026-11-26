@@ -59,12 +59,20 @@ test("discuss before confirming, retain checks after answers, and pause only the
     await expect(card.getByRole("checkbox")).toBeChecked();
     await expect(card.getByRole("button", { name: "Confirm requirements", exact: true })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath("discussion-ready.png") });
-    await api.createComment(issue.id, "Will this change the production website?");
+    const followup = await api.createComment(issue.id, "Will this change the production website?");
     await expect(card).toContainText("Processing your additions");
     await expect(card.getByRole("button", { name: "Confirm requirements", exact: true })).toHaveCount(0);
+    const expectDraftBeforeFollowup = async () => {
+      await expect.poll(() => card.evaluate((element, id) => {
+        const message = document.querySelector(`[data-conversation-row="${id}"]`);
+        return !!message && !!(element.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING);
+      }, followup.id)).toBe(true);
+    };
+    await expectDraftBeforeFollowup();
     await db.query(`UPDATE agent_task_queue SET status='completed',completed_at=now() WHERE issue_id=$1`, [issue.id]);
     await db.query(`UPDATE issue SET acceptance_criteria=jsonb_set(acceptance_criteria,'{covered_discussion_revision}',acceptance_criteria->'discussion_revision'),revision=revision+1 WHERE id=$1`, [issue.id]);
     await page.reload();
+    await expectDraftBeforeFollowup();
     await expect(card.getByRole("checkbox")).toBeChecked();
     await card.getByRole("button", { name: "Confirm requirements", exact: true }).click();
     await expect.poll(async () => (await api.getIssue(issue.id)).acceptance_criteria?.gate.spec).toBeTruthy();

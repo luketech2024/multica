@@ -68,3 +68,23 @@ func TestWorkbenchDefaultAssigneeUsesProjectTeamAndPreservesManualChoice(t *test
 		t.Fatal("unauthorized default assignment created an issue")
 	}
 }
+
+func TestWorkbenchRetiredDefaultRoleFallsBackToCreator(t *testing.T) {
+	project := dbfx.Project(t, "Retired default assignment")
+	runtime := dbfx.Runtime(t, "Retired assignment runtime")
+	agent := dbfx.Agent(t, "Archived role", runtime)
+	dbfx.Exec(t, `UPDATE agent SET system_key='onespec:product', archived_at=now() WHERE id=$1`, agent)
+	roles := workbench.DefaultProjectRoles()
+	roles.Roles["product"] = workbench.ProjectRole{Enabled: true, AgentID: &agent, BindingSource: "onespec_default"}
+	raw, _ := json.Marshal(workbench.ProjectRoleConfiguration{Revision: 1, Config: roles})
+	dbfx.Insert(t, "project_resource", testutil.Cols{"workspace_id": testWorkspaceID, "project_id": project, "resource_type": "workbench_roles", "resource_ref": string(raw)})
+	created := createIssueWithPropertyBody(t, map[string]any{"title": "New work after retirement", "project_id": project, "status": "backlog"})
+	if created.AssigneeID == nil || *created.AssigneeID != testUserID || created.AssigneeType == nil || *created.AssigneeType != "member" {
+		t.Fatal("retired automatic role did not fall back to the creator")
+	}
+	var response ProjectRolesResponse
+	testutil.Call(t, testHandler.GetProjectWorkbenchRoles, testutil.WithURLParams(newRequest("GET", "/", nil), "id", project)).Want(http.StatusOK).JSON(&response)
+	if response.Config.Roles["product"].AgentID != nil {
+		t.Fatal("retired default agent was offered for new tasks")
+	}
+}

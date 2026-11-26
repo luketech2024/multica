@@ -4102,6 +4102,26 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 		}
 	}
 
+	if !task.IssueID.Valid && !task.ChatSessionID.Valid && !task.AutopilotRunID.Valid {
+		var review service.JumpserverReviewContext
+		if json.Unmarshal(task.Context, &review) == nil && review.Type == service.JumpserverReviewContextType {
+			resp.WorkspaceID = review.WorkspaceID
+			if failure := h.rejectClaimOnWorkspaceMismatch(r.Context(), task, resp.WorkspaceID, runtimeID, runtimeWorkspaceID, false); failure != nil {
+				return resp, deliveredCommentIDs, issueSnapshot, agentSkillCount, builtinSkillCount, failure
+			}
+			if !requestHasClientCapability(r, protocol.DaemonCapabilityJumpserverReviewV1) {
+				return resp, nil, nil, 0, 0, h.failClaimedTaskBeforeLaunch(r.Context(), task, "Upgrade the review runtime to support operations reviews", taskfailure.ReasonAgentUnknown, "error_review_capability", http.StatusConflict, "review runtime upgrade required")
+			}
+			resp.OperationReviewPrompt = review.Prompt
+			resp.ThreadName = "JumpServer review"
+			projectCtx, err := h.resolveClaimProjectContext(r.Context(), parseUUID(review.ProjectID), parseUUID(review.WorkspaceID))
+			if err != nil {
+				return resp, deliveredCommentIDs, issueSnapshot, agentSkillCount, builtinSkillCount, &claimBuildFailure{outcome: "error_project_context", status: http.StatusInternalServerError, message: "failed to load project context"}
+			}
+			projectCtx.applyTo(&resp)
+		}
+	}
+
 	// Catch-all workspace isolation check. Every context branch above already
 	// ran this the moment it resolved its owning workspace, which is what makes
 	// "prove ownership, then hydrate" structural rather than per-branch

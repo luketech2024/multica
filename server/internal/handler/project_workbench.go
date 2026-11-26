@@ -33,12 +33,19 @@ func (h *Handler) GetProjectWorkbenchRoles(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if settings.Enabled {
-		setup, err := service.ResolveOneSpecTeam(r.Context(), h.Queries, project.WorkspaceID, parseUUID(r.Header.Get("X-User-ID")), &project, false)
+		setup, err := service.ResolveOneSpecTeam(r.Context(), h.Queries, project.WorkspaceID, parseUUID(r.Header.Get("X-User-ID")), &project)
 		if err != nil {
 			writeError(w, 500, "failed to read OneSpec team")
 			return
 		}
 		response = setup.Team
+	}
+	for key, role := range response.Config.Roles {
+		if role.BindingSource == "onespec_default" {
+			role.AgentID = nil
+			role.RuntimeID = nil
+			response.Config.Roles[key] = role
+		}
 	}
 	writeJSON(w, http.StatusOK, response)
 }
@@ -104,7 +111,7 @@ func (h *Handler) SaveProjectWorkbenchRoles(w http.ResponseWriter, r *http.Reque
 	}
 	previousConfig := before.Config
 	if settings.Enabled {
-		setup, err := service.ResolveOneSpecTeam(r.Context(), q, project.WorkspaceID, member.UserID, &project, false)
+		setup, err := service.ResolveOneSpecTeam(r.Context(), q, project.WorkspaceID, member.UserID, &project)
 		if err != nil {
 			writeError(w, 500, "failed to read OneSpec team")
 			return

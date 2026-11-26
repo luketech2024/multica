@@ -31,7 +31,7 @@ test("answers agent questions in the shared composer across reloads", async ({ p
       key:"thread/turn/first",threadId:"thread",turnId:"turn",
       questions:[
         {id:"port",header:"Port",question:"Which port should the website use?",isOther:false,options:[{label:"8080",description:"Application port"},{label:"8081",description:"Alternative port"}]},
-        {id:"domain",header:"Domain",question:"Which domain should point to the website?",isOther:true,options:[]},
+        {id:"domain",header:"Domain",question:"Which domain should point to the website?",isOther:true,options:[{label:"default.test",description:"Default domain"}]},
       ],
     };
     const created = await fetch(`${apiBase}/api/daemon/tasks/${taskId}/input-requests`,{method:"POST",headers,body:JSON.stringify(question)});
@@ -43,11 +43,16 @@ test("answers agent questions in the shared composer across reloads", async ({ p
     const composer = page.getByTestId("user-input-composer");
     await expect(composer).toBeVisible({timeout:45_000});
     await expect(page.getByTestId("workspace-status")).toHaveText("Waiting for your answer");
+    await expect(composer.getByRole("button",{name:"Other",exact:true})).toHaveCount(0);
     await composer.getByRole("button",{name:/8080/}).click();
     await expect(composer.getByText(/Answer · Domain/)).toBeVisible();
     await page.reload({waitUntil:"domcontentloaded"});
     await expect(composer.getByText(/Answer · Domain/)).toBeVisible({timeout:30_000});
-    await composer.getByTestId("comment-composer-shell").click();
+    await composer.getByRole("button",{name:"Other",exact:true}).click();
+    await expect(composer.getByRole("textbox",{name:"Answer",exact:true})).toBeFocused();
+    await expect(page.getByRole("textbox",{name:"Answer",exact:true})).toHaveCount(1);
+    const pending = await fetch(`${apiBase}/api/daemon/tasks/${taskId}/input-requests/${request.id}`,{headers});
+    expect((await pending.json()).status).toBe("pending");
     await composer.getByRole("textbox",{name:"Answer",exact:true}).fill("example.test");
     const answered = page.waitForResponse((response) => response.url().endsWith(`/input-requests/${request.id}/answer`) && response.request().method()==="POST");
     await composer.getByRole("button",{name:"Submit answers",exact:true}).click();

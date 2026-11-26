@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
-import type { AgentTask, Issue, TimelineEntry } from "@multica/core/types";
-import { conversationRows } from "./workspace-conversation";
+import type { AcceptanceCriteria, AgentTask, Issue, TimelineEntry } from "@multica/core/types";
+import { conversationRows, requirementsConversationTime } from "./workspace-conversation";
 
 function comment(id: string, created_at: string, fields: Partial<TimelineEntry> = {}): TimelineEntry {
   return { id, created_at, type: "comment", actor_type: "member", content: id, ...fields } as TimelineEntry;
@@ -41,4 +41,39 @@ it("renders an unprompted run's published response only once", () => {
     completed_at: reply.created_at } as AgentTask;
   const rows = conversationRows([{ issue: { id: "child" } as Issue, timeline: [reply], runs: [run] }]);
   expect(rows.map((row) => row.id)).toEqual(["reply"]);
+});
+
+it("places the newly started execution after the previous run's final reply", () => {
+  const reply = comment("reply", "2026-11-13T17:59:15+08:00", { actor_type: "agent", source_task_id: "previous" });
+  const previous = { id: "previous", issue_id: "issue", status: "completed", created_at: "2026-11-13T17:57:04+08:00",
+    completed_at: "2026-11-13T17:59:21+08:00" } as AgentTask;
+  const next = { id: "next", issue_id: "issue", status: "running", created_at: "2026-11-13T17:59:10+08:00",
+    started_at: "2026-11-13T17:59:21+08:00" } as AgentTask;
+  const rows = conversationRows([{ issue: { id: "issue" } as Issue, timeline: [reply], runs: [previous, next] }]);
+  expect(rows.map((row) => row.id)).toEqual(["reply", "next"]);
+});
+
+it("keeps a finished run without a reply at its completion time", () => {
+  const followup = comment("followup", "2026-11-13T10:01:00+08:00");
+  const run = { id: "run", issue_id: "issue", status: "failed", created_at: "2026-11-13T10:00:00+08:00",
+    completed_at: "2026-11-13T10:02:00+08:00" } as AgentTask;
+  expect(conversationRows([{ issue: { id: "issue" } as Issue, timeline: [followup], runs: [run] }])
+    .map((row) => row.id)).toEqual(["followup", "run"]);
+});
+
+it("anchors the current requirements draft to publication rather than later checks or comments", () => {
+  const issue = { id: "issue", created_at: "2026-11-13T17:11:38+08:00", updated_at: "2026-11-13T18:00:00+08:00",
+    acceptance_criteria: { version: 1, draft_revision: 2 } as AcceptanceCriteria } as Issue;
+  const publication = (id: string, created_at: string, draft_revision: number): TimelineEntry => ({
+    id, type: "activity", actor_type: "agent", actor_id: "agent", action: "requirements_updated", created_at,
+    details: { after: { version: 1, draft_revision, items: [{ id: "A-01" }] } },
+  });
+  const timeline = [
+    publication("check", "2026-11-13T17:59:08+08:00", 2),
+    publication("old-draft", "2026-11-13T17:55:44+08:00", 1),
+    publication("draft", "2026-11-13T17:59:03+08:00", 2),
+    comment("followup", "2026-11-13T18:00:00+08:00"),
+  ];
+  expect(requirementsConversationTime(issue, timeline)).toBe("2026-11-13T17:59:03+08:00");
+  expect(requirementsConversationTime(issue, [])).toBe(issue.created_at);
 });

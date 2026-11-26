@@ -562,6 +562,7 @@ type AgentTaskResponse struct {
 	AutopilotDescription     string               `json:"autopilot_description,omitempty"`       // autopilot description used as task prompt
 	AutopilotSource          string               `json:"autopilot_source,omitempty"`            // manual, schedule, webhook, or api
 	AutopilotTriggerPayload  json.RawMessage      `json:"autopilot_trigger_payload,omitempty"`   // optional trigger payload for webhook/api runs
+	OperationReviewPrompt    string               `json:"operation_review_prompt,omitempty"`
 	QuickCreatePrompt        string               `json:"quick_create_prompt,omitempty"`         // user's natural-language input for quick-create tasks
 	QuickCreatePriority      string               `json:"quick_create_priority,omitempty"`       // explicit priority selected in quick-create
 	QuickCreateDueDate       string               `json:"quick_create_due_date,omitempty"`       // explicit calendar due date selected in quick-create
@@ -1122,6 +1123,9 @@ func computeTaskKind(t db.AgentTaskQueue) string {
 	}
 	if json.Unmarshal(t.Context, &contextKind) == nil && contextKind.Type == service.QuickCreateContextType {
 		return "quick_create"
+	}
+	if contextKind.Type == service.JumpserverReviewContextType {
+		return "jumpserver_review"
 	}
 	// Preserve the historical classification for issue-less rows from before
 	// quick-create stored a typed context.
@@ -2832,7 +2836,7 @@ func (h *Handler) ArchiveAgent(w http.ResponseWriter, r *http.Request) {
 	// it from every list while leaving the row in place — which also strands
 	// the bootstrap endpoint, since its lookup skips archived rows but the
 	// unique index does not.
-	if agent.SystemKey.Valid && agent.SystemKey.String != "" {
+	if agent.SystemKey.Valid && agent.SystemKey.String != "" && !strings.HasPrefix(agent.SystemKey.String, "onespec:") {
 		writeError(w, http.StatusBadRequest, "this agent is built into Multica and cannot be archived")
 		return
 	}

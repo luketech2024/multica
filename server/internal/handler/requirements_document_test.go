@@ -16,7 +16,8 @@ func TestRequirementsDocumentVerifiedVersionConfirmation(t *testing.T) {
 	project := dbfx.Project(t, "Readable requirements")
 	var repo string
 	dbfx.QueryRow(t, `INSERT INTO project_resource(project_id,workspace_id,resource_type,resource_ref,created_by) VALUES($1,$2,'git_repo','{"url":"https://example.test/prd.git"}',$3) RETURNING id`, project, testWorkspaceID, testUserID).Scan(&repo)
-	testutil.Call(t, testHandler.SaveOneSpecProject, withURLParam(newRequest("PUT", "/", map[string]any{"enabled": true, "expected_revision": 0, "overview_repository_id": repo}), "id", project)).Want(200)
+	seedLegacyOneSpecProject(t, project)
+	dbfx.Exec(t, `UPDATE onespec_project_config SET overview_repository_id=$2 WHERE project_id=$1`, project, repo)
 	dbfx.Exec(t, `UPDATE issue SET project_id=$2,assignee_type='agent',assignee_id=$3,acceptance_criteria='{"v":1,"version":1,"phase":"ready","draft_revision":1,"ready_revision":1,"items":[{"id":"A-01","text":"Serve the homepage","checked":{"at":"","by":""}}],"bounds":[]}' WHERE id=$1`, f.issueID, project, f.agentID)
 	issue, err := testHandler.Queries.GetIssue(t.Context(), parseUUID(f.issueID))
 	if err != nil {

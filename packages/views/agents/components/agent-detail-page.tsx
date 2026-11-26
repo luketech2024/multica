@@ -430,7 +430,7 @@ export function AgentDetailPage({ agentId }: AgentDetailPageProps) {
   const queuedCount = presence?.queuedCount ?? 0;
   const hasActiveWork = runningCount + queuedCount > 0;
   // Multica's built-in agents cannot be archived — the server refuses it.
-  const canArchive = canEdit.allowed && !isArchived && !agent.system_key;
+  const canArchive = canEdit.allowed && !isArchived && (!agent.system_key || agent.system_key.startsWith("onespec:"));
 
   // Chat shares the invocation gate with assignment (MUL-3963): starting a
   // chat triggers agent runs. The button stays visible either way — a denied

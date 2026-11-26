@@ -11,6 +11,13 @@ sql:
         emit_json_tags: true
         emit_empty_slices: true
         overrides:
+          - column: "jumpserver_binding.config"
+            go_type: "encoding/json.RawMessage"
+          - column: "jumpserver_operation.request"
+            go_type: "encoding/json.RawMessage"
+          - column: "jumpserver_operation.audit_record"
+            go_type: "encoding/json.RawMessage"
+            nullable: true
           - column: "issue_wakeup.condition"
             go_type: "encoding/json.RawMessage"
             nullable: true

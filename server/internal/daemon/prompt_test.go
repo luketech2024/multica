@@ -2280,3 +2280,11 @@ func TestPromptPointsSubIssueRunsAtTheirParent(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildJumpserverReviewPrompt(t *testing.T) {
+	prompt := "Review operation using multica jumpserver get"
+	result := BuildPrompt(Task{OperationReviewPrompt: prompt}, "cursor")
+	if !strings.Contains(result, prompt) || strings.Contains(result, "Your assigned issue ID") {
+		t.Fatalf("invalid review prompt: %s", result)
+	}
+}

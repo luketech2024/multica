@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "exports": {
+    "./workbench/jumpserver": "./workbench/jumpserver.ts",
     "./workbench/status-band": "./workbench/status-band.ts",
     "./workbench/keyboard": "./workbench/keyboard.ts",
     "./workbench/security": "./workbench/security.ts",

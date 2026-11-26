@@ -17,7 +17,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/multica-ai/multica/server/internal/issuestatus"
 	"github.com/multica-ai/multica/server/internal/logger"
-	"github.com/multica-ai/multica/server/internal/service"
 	"github.com/multica-ai/multica/server/internal/util"
 	"github.com/multica-ai/multica/server/internal/workbench"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
@@ -486,33 +485,9 @@ func (h *Handler) CreateProject(w http.ResponseWriter, r *http.Request) {
 		team = &workbench.ProjectRoleConfiguration{Config: config, Revision: 1}
 	}
 
-	oneSpecEnabled := req.OneSpecEnabled != nil && *req.OneSpecEnabled
-	if oneSpecEnabled {
-		if _, ok := h.requireWorkspaceRole(w, r, workspaceID, "workspace not found", "owner", "admin", "member"); !ok {
-			return
-		}
-		actorType, _ := h.resolveActor(r, userID, workspaceID)
-		if actorType != "member" {
-			writeError(w, 403, "only a member can configure OneSpec")
-			return
-		}
-	}
-	var oneSpecRuntime pgtype.UUID
-	if req.OneSpecRuntimeID != nil {
-		var valid bool
-		oneSpecRuntime, valid = parseUUIDOrBadRequest(w, *req.OneSpecRuntimeID, "onespec_runtime_id")
-		if !valid {
-			return
-		}
-		member, valid := h.workspaceMember(w, r, workspaceID)
-		if !valid {
-			return
-		}
-		runtime, e := h.Queries.GetAgentRuntimeForWorkspace(r.Context(), db.GetAgentRuntimeForWorkspaceParams{ID: oneSpecRuntime, WorkspaceID: wsUUID})
-		if e != nil || !canUseRuntimeForAgent(member, runtime) {
-			writeError(w, 403, "runtime is unavailable or inaccessible")
-			return
-		}
+	if req.OneSpecEnabled != nil && *req.OneSpecEnabled {
+		writeError(w, http.StatusGone, "OneSpec role workflows are retired; assign tasks to an agent with the OneSpec skill")
+		return
 	}
 
 	// Transactional path: project + all resources are atomic.
@@ -523,12 +498,6 @@ func (h *Handler) CreateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	qtx := h.Queries.WithTx(tx)
-	if oneSpecEnabled {
-		if err = qtx.LockOneSpecTeam(r.Context(), wsUUID); err != nil {
-			writeError(w, 500, "failed to lock team")
-			return
-		}
-	}
 	if !reserveProjectTitle(w, r, qtx, wsUUID, req.Title, pgtype.UUID{}) {
 		return
 	}
@@ -600,16 +569,6 @@ func (h *Handler) CreateProject(w http.ResponseWriter, r *http.Request) {
 		}
 		if err = writeWorkbenchAudit(r.Context(), qtx, project.WorkspaceID, creator, "project_template_created", map[string]any{"project_id": uuidToString(project.ID), "after": template}); err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to record project template audit")
-			return
-		}
-	}
-	if oneSpecEnabled {
-		if _, err = qtx.SaveOneSpecProject(r.Context(), db.SaveOneSpecProjectParams{WorkspaceID: wsUUID, ProjectID: project.ID, Enabled: true, RuntimeID: oneSpecRuntime}); err != nil {
-			writeError(w, 500, "failed to initialize OneSpec project")
-			return
-		}
-		if _, err = service.ResolveOneSpecTeam(r.Context(), qtx, wsUUID, creator, &project, true); err != nil {
-			writeError(w, 500, "failed to prepare OneSpec team")
 			return
 		}
 	}
@@ -898,6 +857,10 @@ func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {
 		AND details->>'credential_id' IN (SELECT id::text FROM credentials WHERE workspace_id=$1 AND project_id=$2)
 	) DELETE FROM credentials WHERE workspace_id=$1 AND project_id=$2`, project.WorkspaceID, project.ID); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to delete project credentials")
+		return
+	}
+	if err := qtx.DeleteProjectJumpserver(r.Context(), db.DeleteProjectJumpserverParams{WorkspaceID: project.WorkspaceID, ProjectID: project.ID}); err != nil {
+		writeError(w, 500, "failed to delete project JumpServer records")
 		return
 	}
 	if err := qtx.DeleteProject(r.Context(), db.DeleteProjectParams{

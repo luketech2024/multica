@@ -140,6 +140,15 @@ var pgBigmOperatorClass = extensionOperatorClass{
 // they are still pending: a fresh self-hosted install, which is exactly where an
 // interrupted build would otherwise leave a permanently unusable index.
 var concurrentIndexCleanups = map[string]string{
+	"661_onespec_workspace_identity":                            "onespec_workspace_identity",
+	"662_onespec_project_identity":                              "onespec_project_identity",
+	"663_onespec_flow_identity":                                 "onespec_flow_identity",
+	"669_task_user_input_id":                                    "task_user_input_id_idx",
+	"670_task_user_input_key":                                   "task_user_input_key_idx",
+	"671_task_user_input_issue":                                 "task_user_input_issue_idx",
+	"674_onespec_workspace_role_identity":                       "onespec_workspace_role_identity",
+	"678_jumpserver_request_key":                                "jumpserver_request_key_idx",
+	"676_jumpserver_operations_index":                           "jumpserver_operation_project_idx",
 	"656_project_deployment_identity":                           "project_deployment_identity",
 	"657_deployment_certificate_identity":                       "deployment_certificate_identity",
 	"628_repository_profile_identity":                           "idx_project_resource_identity",

@@ -733,8 +733,8 @@ describe("AgentDetailPage more actions", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("archives an owned agent after confirmation and returns to the list", async () => {
-    agentsRef.current = [{ ...baseAgent, owner_id: "user-1" }];
+  it.each([undefined, "onespec:dev"])("archives an owned agent with system key %s after confirmation", async (systemKey) => {
+    agentsRef.current = [{ ...baseAgent, owner_id: "user-1", system_key: systemKey }];
     const { push } = renderPage();
 
     await screen.findByRole("button", { name: "Assign work" });

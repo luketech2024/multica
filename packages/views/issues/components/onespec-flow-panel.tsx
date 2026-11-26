@@ -13,7 +13,6 @@ import {
   oneSpecStages,
   useOneSpecAction,
   useSaveExecutionPlan,
-  oneSpecConfigurationOptions,
 } from "@multica/core/workbench/configuration";
 import { Button } from "@multica/ui/components/ui/button";
 import { Textarea } from "@multica/ui/components/ui/textarea";
@@ -28,13 +27,8 @@ export function OneSpecFlowPanel({ issue, compact = false }: { issue: Issue; com
   const { t } = useT("projects");
   const { t: issueText } = useT("issues");
   const saved = useQuery(oneSpecFlowOptions(wsId, issue.id));
-  const project = useQuery({
-    ...oneSpecConfigurationOptions(wsId, issue.project_id ?? ""),
-    enabled: !!issue.project_id && !issue.parent_issue_id,
-  });
   const action = useOneSpecAction(wsId, issue.id);
   const apply = useSaveExecutionPlan(wsId, issue.id);
-  const [kind, setKind] = useState("feature");
   const [releaseEnvironment, setReleaseEnvironment] = useState("staging");
   const [reason, setReason] = useState("");
   const [reopenStage, setReopenStage] = useState("");
@@ -65,7 +59,7 @@ export function OneSpecFlowPanel({ issue, compact = false }: { issue: Issue; com
     completed: t(($) => $.onespec.completed),
   };
   if (issue.parent_issue_id || !issue.project_id) return null;
-  if (!flow && !project.data?.enabled && !saved.isError) return null;
+  if (!flow && !saved.isError) return null;
   const current = flow?.artifacts.findLast(
     (artifact) => artifact.stage === flow.phase,
   );
@@ -99,22 +93,6 @@ export function OneSpecFlowPanel({ issue, compact = false }: { issue: Issue; com
             {t(($) => $.onespec.retry)}
           </Button>
         </p>
-      )}
-      {!flow && !saved.isPending && (
-        <>
-          <ConfigurationSelect
-            label={t(($) => $.onespec.kind)}
-            value={kind}
-            items={oneSpecKinds.map((value) => ({
-              value,
-              label: labels[value]!,
-            }))}
-            onChange={setKind}
-          />
-          <Button disabled={busy} onClick={() => send("start", { kind })}>
-            {t(($) => $.onespec.start)}
-          </Button>
-        </>
       )}
       {flow && (
         <>
